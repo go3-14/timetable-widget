@@ -112,20 +112,20 @@ widget = {
       return root(Column(M.fillMaxSize().padding(E), { verticalArrangement: Arrangement.spacedBy(12) }, head, body));
     }
     // The next item in a plate, with the day lane of period bubbles in it.
-    const n = P.nxt, live = n.m0 <= P.nowM, target = ctx.now + ((live ? n.m1 : n.m0) - P.nowM) * 60000, label = live ? "Ends in" : "Starts in";
+    const n = P.nxt, live = n.m0 <= P.nowM, target = ctx.now + ((live ? n.m1 : n.m0) - P.nowM) * 60000, rel = m => (m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + "m"), left = Math.max(1, Math.ceil((live ? n.m1 : n.m0) - P.nowM)), label = live ? "Ends in " + rel(left) : "Next · " + rel(left);
     const linesFor = aw => [aw >= 100 ? tm(n.m0) + " · " + (n.clash ? "Clash · " : "") + n.kind : tm(n.m0) + (n.clash ? " · Clash" : ""), aw >= 140 ? [n.room, n.fac].filter(Boolean).join(" · ") || null : aw >= 100 ? n.room ?? null : null].filter(Boolean);
     const side = W >= 330 && H >= 190 && H < 280, flat = ctx.size === "wide" && !side && H < 230, big = W >= 250 && H >= 280, bars = W >= 150, ROW = 50;
     const pos = m => { for (let i = 0; i < 8; i++) { if (m < PS[i]) return i; if (m < PS[i] + 55) return i + (m - PS[i]) / 55; } return 8; };
-    const csOf = aw => [34, 28, 20].find(x => 3.8 * x <= aw * 0.95) ?? 20;
+    const csOf = aw => [34, 28, 20, 17].find(x => 5.8 * x <= aw * 0.95) ?? 17;
     const bub = st => (P.cls.some(x => x.m0 <= st && st < x.m1) ? (st + 55 <= P.nowM ? 0.5 : 1) : (st + 55 <= P.nowM ? 0.12 : 0.28));
     const lane = w => Box(M.width(w).height(20).semantics({ contentDescription: "Day lane, " + Math.round(pos(P.nowM) / 8 * 100) + " percent of periods passed" }), { contentAlignment: Alignment.CenterStart },
       Row(M.fillMaxWidth().height(10), { horizontalArrangement: Arrangement.spacedBy(4) }, PS.map(st => Box(M.weight(1).height(10).alpha(bub(st)).background(P.cls.some(x => x.m0 <= st && st < x.m1) ? PL.cls : PL.ink, CircleShape)))),
       Box(M.absoluteOffset(Math.max(0, Math.min(w - 16, pos(P.nowM) / 8 * w - 8)), 0).size(16).background(C.surface, CircleShape).border(3, C.primary, CircleShape)));
     const plateMod = m => { const b = m.clip(WidgetCornerShape).background(PL.bg); return n.url ? b.clickable(openUrl(n.url)) : b; };
-    const chrono = cs => Chronometer(M, { base: target, countDown: true, color: PL.ink, fontSize: cs, fontWeight: Bold });
+    const chrono = cs => say(tm(live ? n.m1 : n.m0), cs, Bold, PL.ink, M, { maxLines: 1 });
     const plate = (m, aw, o) => { const btn = o.buttons ? Row({ horizontalArrangement: Arrangement.spacedBy(8) }, o.buttons) : null, top = aw >= 110;
       return Column(plateMod(m).padding({ horizontal: 14, vertical: o.pv ?? 12 }), { verticalArrangement: Arrangement.spacedBy(6) },
-        Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say(top ? label : label.split(" ")[0], 13, SemiBold, PL.sub, M.weight(1)), top ? btn : null),
+        Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say(top ? label : label.split(" ")[0], 13, SemiBold, PL.sub, M.weight(1), { maxLines: 2 }), top ? btn : null),
         chrono(csOf(aw)), say(aw >= 100 ? n.title : n.st ?? n.title, 15, SemiBold, PL.ink, M, { maxLines: o.tl, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }),
         o.details ? say(o.details, 13, Normal, PL.sub, M, { maxLines: o.dl ?? 2 }) : null, o.fill ? Spacer(M.weight(1)) : null, lane(aw),
         !top && btn ? Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.End }, btn) : null); };
@@ -143,7 +143,7 @@ widget = {
         (i, r) => r.k === "hero" ? plate(pg, aw, { tl: 2, dl: 1, pv: 10, details: H >= 200 && n.clash ? "Clash" : null, fill: true }) : row(r, pg.padding({ horizontal: 10 }), W - 40)))));
     }
     if (flat) {
-      const aw = W - 20 - 40 - 10 - 28, short = H < 130, lab = aw >= 140 ? label : label.split(" ")[0];
+      const aw = W - 20 - 40 - 10 - 28, short = H < 130, lab = short || aw < 140 ? label.split(" ")[0] : label;
       return root(Row(M.fillMaxSize().padding(10), { horizontalArrangement: Arrangement.spacedBy(10), verticalAlignment: middle },
         Column(plateMod(M.weight(1).fillMaxHeight()).padding({ horizontal: 14, vertical: 8 }), { verticalArrangement: Arrangement.spacedBy(4, middle) },
           short ? Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say(lab, 13, SemiBold, PL.sub, M.weight(1)), chrono(20)) : [say(label, 13, SemiBold, PL.sub), chrono(csOf(aw))],
