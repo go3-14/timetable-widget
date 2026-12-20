@@ -1,16 +1,17 @@
 const M = Modifier, { Normal, SemiBold, Bold } = FontWeight, middle = Alignment.CenterVertically;
-const K = { ground: ColorProvider("#E0C8FE", "#2E1C41"), ink: ColorProvider("#261736", "#F5EEFF"), soft: ColorProvider("#523E68", "#C2B7D0"), muted: ColorProvider("#57426E", "#B0A3BF"), box: ColorProvider("#D5B2FF", "#3F2956"), line: ColorProvider("#907CA8", "#7A6C89"), accent: ColorProvider("#5D258B", "#D7B6FF"), onAccent: ColorProvider("#FFFFFF", "#2E1C41"), track: ColorProvider("#B9A3D4", "#5C4C6D") };
+const K = { ground: ColorProvider("#121214", "#121214"), ink: ColorProvider("#FFFFFF", "#FFFFFF"), soft: ColorProvider("#BDBDBE", "#BDBDBE"), muted: ColorProvider("#9C9C9D", "#9C9C9D"), box: ColorProvider("#232326", "#232326"), line: ColorProvider("#6C6C6D", "#6C6C6D"), accent: ColorProvider("#FEC394", "#FEC394"), onAccent: ColorProvider("#121214", "#121214"), track: ColorProvider("#464648", "#464648") };
+const PL = { sub: ColorProvider("#4B3524", "#4B3524"), free: ColorProvider("#E3A370", "#E3A370"), chip: ColorProvider("#EDAE7E", "#EDAE7E") };   // tones that sit on the peach plate
 const EVERY = 30, LATE = (EVERY - 1) * 60000;
 
-// Timetable, Semester 6 Batch 1, elective IOE326. Periods P1..P8 start (minutes of day), each 55 min.
-const PS = [510, 570, 630, 690, 750, 870, 930, 990];
+// Timetable, Semester 6 Batch 1, elective IOE326. Periods P1..P8 start (minutes of day), each 55 min. Lunch is 13:25 to 14:30 every day.
+const PS = [510, 570, 630, 690, 750, 870, 930, 990], LUNCH = PS[4] + 55;
 const CO = {   // code: [name, faculty, bar color]
-  CBE321: ["ML & Cyber Security", "Manjith", ColorProvider("#2459B8", "#8DB4FF")],
-  CBE322: ["Digital Forensics", "Abin", ColorProvider("#1B7A4B", "#7FD9A8")],
-  CBE323: ["Cryptography", "Renu", ColorProvider("#B02A5B", "#FF9BBB")],
-  CBS321: ["Cloud Security", "Silambarasan", ColorProvider("#9A5F00", "#F2C45C")],
-  IOE326: ["Agentic AI Security", "Kanchan", ColorProvider("#0B7285", "#7FDCEB")],
-  ISC322: ["Criminal Psychology", "Angel", ColorProvider("#B8461E", "#FFA98A")],
+  CBE321: ["ML & Cyber Security", "Manjith", "#8DB4FF"],
+  CBE322: ["Digital Forensics", "Abin", "#7FD9A8"],
+  CBE323: ["Cryptography", "Renu", "#FF9BBB"],
+  CBS321: ["Cloud Security", "Silambarasan", "#F2C45C"],
+  IOE326: ["Agentic AI Security", "Kanchan", "#7FDCEB"],
+  ISC322: ["Criminal Psychology", "Angel", "#FFA98A"],
 };
 const DAYS = {   // weekday: [first period, periods, code, kind]
   1: [[2, 1, "CBS321", "Lec"], [3, 1, "CBE323", "Lec"], [4, 2, "CBS321", "Lab"], [6, 1, "CBE323", "Lec"]],
@@ -48,12 +49,13 @@ const fits = (room, pitch, ctx) => Math.max(1, Math.floor(room / (pitch * Math.m
 const str = v => (typeof v === "string" ? v : "");
 const seen = r => { if (!r.text) return r.data; try { return JSON.parse(r.text) } catch { return JSON.parse('[' + r.text.replace(/}\n{/g, '},{') + ']') } };
 
-// Today's classes and meetings, as minutes of the day in the phone's zone.
+// Today's classes, lunch and meetings, as minutes of the day in the phone's zone.
 const plan = ctx => {
   const zone = ctx.timeZone, today = dayOf(ctx.now, zone), nowM = clock(ctx.now, zone), cls = classes(partsOf(today).weekday);
   const meets = ctx.state.events.filter(e => dayOf(e.s, zone) === today).map(e => ({ k: "meet", id: e.id, title: e.t, col: K.accent, m0: clock(e.s, zone), m1: dayOf(e.e, zone) > today ? 1440 : clock(e.e, zone), kind: "Meeting", url: e.u }));
-  const items = [...cls, ...meets].sort((a, b) => a.m0 - b.m0);
-  items.forEach(a => { a.clash = items.some(b => b.k !== a.k && a.m0 < b.m1 && b.m0 < a.m1); });
+  const lunch = cls.length ? [{ k: "lunch", id: "lunch", title: "Lunch", st: "Lunch", col: "#EDE3C8", m0: LUNCH, m1: LUNCH + 65, kind: dur(65), url: null }] : [];
+  const items = [...cls, ...meets, ...lunch].sort((a, b) => a.m0 - b.m0);
+  items.forEach(a => { a.clash = a.k !== "lunch" && items.some(b => b.k !== "lunch" && b.k !== a.k && a.m0 < b.m1 && b.m0 < a.m1); });
   const up = items.filter(i => i.m1 > nowM), nxt = up.find(i => i.m0 <= nowM) ?? up[0], lastEnd = cls.length ? Math.max(...cls.map(c => c.m1)) : 0;
   const rows = []; let end = null;
   for (const i of up) { if (i === nxt) { end = i.m1; continue; } if (end !== null && i.m0 - end >= 30) rows.push({ k: "gap", id: "g" + Math.round(end), m0: end, m1: i.m0 }); rows.push(i); end = Math.max(end ?? 0, i.m1); }
@@ -62,7 +64,7 @@ const plan = ctx => {
 
 widget = {
   initialState: { events: [], at: 0, todo: [], next: 1 }, refreshMinutes: EVERY,
-  leftOut: { small: ["refresh", "add"] },
+  leftOut: { small: ["refresh", "add"], tall: ["refresh"] },
   async load(ctx) {
     const day = dayOf(ctx.now, ctx.timeZone), f = x => x.year + "-" + String(x.month).padStart(2, "0") + "-" + String(x.n).padStart(2, "0") + "T00:00:00";
     const d = seen(await connector.call("list_events", { startTime: f(partsOf(day)), endTime: f(partsOf(day + 1)), orderBy: "startTime", pageSize: 25 }));
@@ -76,7 +78,7 @@ widget = {
   },
   timeline(ctx) {
     const P = plan(ctx), at = m => ctx.now + (m - P.nowM) * 60000 + 1000;
-    const ms = [...new Set(P.items.flatMap(i => [i.m0, i.m1]).concat(P.lastEnd))].filter(m => m > P.nowM && m < 1440).sort((a, b) => a - b).slice(0, 40);
+    const ms = [...new Set(P.items.flatMap(i => [i.m0, i.m1]).concat(P.lastEnd))].filter(m => m > P.nowM && m < 1440).sort((a, b) => a - b).slice(0, 14);
     return [...ms.map(m => ({ at: at(m), state: {} })), { at: at(1440) + 4000, state: {} }];
   },
   actions: {
@@ -89,18 +91,17 @@ widget = {
     toggle(ctx, a) { const it = ctx.state.todo.find(i => i.id === a.id); if (!it) return; it.done = typeof a.value === "boolean" ? a.value : !it.done; if (it.done) it.day = dayOf(ctx.now, ctx.timeZone); },
   },
   render(ctx) {
-    const W = ctx.width, H = ctx.height, E = edge(ctx), s = ctx.state, P = plan(ctx), small = ctx.size === "small", lw = W - 2 * E;
-    const side = W >= 330 && H >= 160 && H < 280, flat = ctx.size === "wide" && !side && H < 230, big = W >= 250 && H >= 280, failed = !!ctx.loadError && ctx.now - s.at > LATE;
+    const W = ctx.width, H = ctx.height, E = edge(ctx), s = ctx.state, P = plan(ctx), small = ctx.size === "small", lw = W - 2 * E, failed = !!ctx.loadError && ctx.now - s.at > LATE;
     const tm = m => formatOf(ctx.locale, { timeZone: "UTC", hour: "numeric", minute: "2-digit", hourCycle: ctx.units.hours === 24 ? "h23" : "h12" }).format(new Date(Math.floor(m) * 60000));
-    const refresh = small || (P.todo && lw < 150) ? null : disc("arrowClockwise", "Refresh", action("refresh"), K.track, K.ink, M.requiredSize(32), 32);
-    const adder = size => disc("add", "Add task", action("add"), K.accent, K.onAccent, M.requiredSize(size), size);
     const root = body => Surface({ color: K.ground, contentColor: K.ink }, body);
-    if (P.todo) {
-      const mine = s.todo.filter(i => !i.done || i.day === P.today).sort((a, b) => a.done - b.done), left = mine.filter(i => !i.done).length;
+    const refresh = on => disc("arrowClockwise", "Refresh", action("refresh"), on ? PL.chip : K.track, on ? K.onAccent : K.ink, M.requiredSize(32), 32);
+    const adder = (size, on) => disc("add", "Add task", action("add"), on ? K.onAccent : K.accent, on ? K.accent : K.onAccent, M.requiredSize(size), size);
+    if (P.todo) {   // after the last class: today's to-do
+      const mine = s.todo.filter(i => !i.done || i.day === P.today).sort((a, b) => a.done - b.done), left = mine.filter(i => !i.done).length, flat = ctx.size === "wide" && !(W >= 330 && H >= 160 && H < 280) && H < 230;
       const meet = P.up.find(i => i.k === "meet"), first = mine[0] && !mine[0].done ? mine[0].t : "Nothing planned";
-      const note = flat ? first : null, nextMeet = !flat && !small && meet;
+      const note = flat ? first : null, nextMeet = !flat && !small && meet, showRefresh = !small && lw >= 150;
       const k = fits(H - 2 * E - 12 - (nextMeet ? 100 : note ? 80 : 40), 40, ctx);
-      const top = Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.spacedBy(8), verticalAlignment: middle }, say("To do" + (W >= 250 && mine.length ? " · " + left + " left" : ""), small ? 15 : 17, SemiBold, K.ink, M.weight(1)), refresh, adder(40));
+      const top = Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.spacedBy(8), verticalAlignment: middle }, say("To do" + (W >= 250 && mine.length ? " · " + left + " left" : ""), small ? 15 : 17, SemiBold, K.ink, M.weight(1)), showRefresh ? refresh(false) : null, adder(40, false));
       const head = Column(M.fillMaxWidth(), { verticalArrangement: Arrangement.spacedBy(4) }, top, note ? say(note, 15, Normal, K.soft, M, { maxLines: 2 }) : null, nextMeet ? say("Next · " + tm(meet.m0), 13, Normal, K.muted, M, { maxLines: 2 }) : null, nextMeet ? say(meet.title, 13, Normal, K.soft, M, { maxLines: 2 }) : null);
       if (flat) return root(Box(M.fillMaxSize().padding({ horizontal: E, vertical: 12 }), { contentAlignment: Alignment.CenterStart }, head));
       const trow = (i, t) => Row(M.fillMaxWidth().fillParentMaxHeight(1 / k).toggleable(t.done, action("toggle", { id: t.id }), { role: Role.Checkbox }), { horizontalArrangement: Arrangement.spacedBy(12), verticalAlignment: middle },
@@ -109,44 +110,57 @@ widget = {
         : well(K, M.fillMaxWidth().weight(1), { verticalArrangement: Arrangement.spacedBy(4, middle), horizontalAlignment: Alignment.CenterHorizontally }, say("Nothing planned", 17, SemiBold, K.ink, M, { maxLines: 2 }), small ? null : say("Add a task", 15, Normal, K.soft, M, { maxLines: 2 }));
       return root(Column(M.fillMaxSize().padding(E), { verticalArrangement: Arrangement.spacedBy(12) }, head, body));
     }
-    const n = P.nxt, live = n.m0 <= P.nowM, target = ctx.now + ((live ? n.m1 : n.m0) - P.nowM) * 60000, ends = lw >= 200;
+    // The next item in a plate, with the day lane of period bubbles in it.
+    const n = P.nxt, live = n.m0 <= P.nowM, target = ctx.now + ((live ? n.m1 : n.m0) - P.nowM) * 60000, label = live ? "Ends in" : "Starts in";
+    const linesFor = aw => [aw >= 100 ? tm(n.m0) + " · " + (n.clash ? "Clash · " : "") + n.kind : tm(n.m0) + (n.clash ? " · Clash" : ""), aw >= 140 ? [n.room, n.fac].filter(Boolean).join(" · ") || null : aw >= 100 ? n.room ?? null : null].filter(Boolean);
+    const side = W >= 330 && H >= 190 && H < 280, flat = ctx.size === "wide" && !side && H < 230, big = W >= 250 && H >= 280, bars = W >= 150, ROW = 50;
     const pos = m => { for (let i = 0; i < 8; i++) { if (m < PS[i]) return i; if (m < PS[i] + 55) return i + (m - PS[i]) / 55; } return 8; };
-    // The day lane: the 8 periods as tiles (class or free), the clock at its true place.
-    const lane = (w, showEnds) => Column(M.width(w), { verticalArrangement: Arrangement.spacedBy(4) },
-      Box(M.fillMaxWidth().height(28).semantics({ contentDescription: "Day lane, " + Math.round(pos(P.nowM) / 8 * 100) + " percent of periods passed" }), { contentAlignment: Alignment.CenterStart },
-        Row(M.fillMaxWidth().height(12), { horizontalArrangement: Arrangement.spacedBy(3) }, PS.map(st => Box(M.weight(1).height(12).alpha(st + 55 <= P.nowM ? 0.4 : 1).background(P.cls.some(x => x.m0 <= st && st < x.m1) ? K.accent : K.track, CircleShape)))),
-        Box(M.absoluteOffset(Math.max(0, Math.min(w - 5, pos(P.nowM) / 8 * w - 2.5)), 0).size(5, 28).background(K.ink, CircleShape))),
-      showEnds ? Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.SpaceBetween }, say(tm(PS[0]), 13, Normal, K.muted), say(tm(PS[7] + 55), 13, Normal, K.muted)) : null);
-    const heroW = lw >= 135 ? lw - 40 : lw, rowTop = small ? lw >= 200 : heroW >= 210, rail = !small && lw >= 135, one = heroW >= 290 && !n.clash && !side;
-    const lines = [tm(n.m0) + " · " + (n.clash ? "Clash · " : "") + n.kind, [n.room, n.fac].filter(Boolean).join(" · ") || null].filter(Boolean);
-    const hero = (m, cs, details, wide) => { const lab = say(live ? "Ends in" : "Starts in", 13, Normal, K.soft), chrono = Chronometer(M, { base: target, countDown: true, color: K.ink, fontSize: cs, fontWeight: Bold });
-      return Column(m, { verticalArrangement: Arrangement.spacedBy(6) }, rowTop || wide ? Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.SpaceBetween, verticalAlignment: middle }, lab, chrono) : [lab, chrono],
-        say(n.title, 15, SemiBold, K.ink, M, { maxLines: flat ? 1 : 2, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }),
-        details ? say(details === 1 ? lines[0] : one ? lines.join(" · ") : lines.join("\n"), 13, Normal, K.soft, M, { maxLines: 4 }) : null,
-        details === true && failed && !side ? say("Calendar not loaded", 13, Normal, K.muted, M, { maxLines: 2 }) : null); };
+    const csOf = aw => [34, 28, 20].find(x => 3.8 * x <= aw * 0.95) ?? 20;
+    const lane = w => Box(M.width(w).height(20).semantics({ contentDescription: "Day lane, " + Math.round(pos(P.nowM) / 8 * 100) + " percent of periods passed" }), { contentAlignment: Alignment.CenterStart },
+      Row(M.fillMaxWidth().height(10), { horizontalArrangement: Arrangement.spacedBy(4) }, PS.map(st => Box(M.weight(1).height(10).alpha(st + 55 <= P.nowM ? 0.5 : 1).background(P.cls.some(x => x.m0 <= st && st < x.m1) ? K.onAccent : PL.free, CircleShape)))),
+      Box(M.absoluteOffset(Math.max(0, Math.min(w - 16, pos(P.nowM) / 8 * w - 8)), 0).size(16).background(K.ink, CircleShape).border(3, K.onAccent, CircleShape)));
+    const plateMod = m => { const b = m.clip(WidgetCornerShape).background(K.accent); return n.url ? b.clickable(openUrl(n.url)) : b; };
+    const chrono = cs => Chronometer(M, { base: target, countDown: true, color: K.onAccent, fontSize: cs, fontWeight: Bold });
+    const plate = (m, aw, o) => { const btn = o.buttons ? Row({ horizontalArrangement: Arrangement.spacedBy(8) }, o.buttons) : null, top = aw >= 110;
+      return Column(plateMod(m).padding({ horizontal: 14, vertical: o.pv ?? 12 }), { verticalArrangement: Arrangement.spacedBy(6) },
+        Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say(top ? label : label.split(" ")[0], 13, SemiBold, PL.sub, M.weight(1)), top ? btn : null),
+        chrono(csOf(aw)), say(aw >= 100 ? n.title : n.st ?? n.title, 15, SemiBold, K.onAccent, M, { maxLines: o.tl, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }),
+        o.details ? say(o.details, 13, Normal, PL.sub, M, { maxLines: o.dl ?? 2 }) : null, o.fill ? Spacer(M.weight(1)) : null, lane(aw),
+        !top && btn ? Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.End }, btn) : null); };
     const tomorrow = () => { for (let d = 1; d <= 3; d++) { const c = classes((partsOf(P.today).weekday + d) % 7); if (c.length) return { k: "day", id: "tmr", label: d === 1 ? "Tomorrow" : formatOf(ctx.locale, { weekday: "long", timeZone: "UTC" }).format(new Date((P.today + d) * DAY)), first: c[0], n: c.length }; } return null; };
-    const rows = big && tomorrow() ? [...P.rows, tomorrow()] : P.rows, listW = side ? lw - W * 0.4 - 16 : lw, bars = W >= 150, tw = listW - (bars ? 16 : 0), ROW = 56;
-    const heroH = flat ? 0 : rowTop ? (one ? 79 : 96) : 150, room = side ? H - 2 * E - 28 - 12 : H - 2 * E - heroH - (ends ? 49 : 28) - 24 - (rail ? 0 : 44);
-    const k = Math.max(1, Math.floor(room / (ROW * Math.min(ctx.fontScale, 1.2))));
-    const bar = c => (bars ? Box(M.size(4, 32).background(c, CircleShape)) : null), at = { horizontalArrangement: Arrangement.spacedBy(12), verticalAlignment: middle };
-    const row = (r, page) => { const open = page ?? M.fillMaxWidth().fillParentMaxHeight(1 / k);
-      if (r.k === "gap") return Row(open, at, bar(K.track), pair(K, "Free · " + dur(r.m1 - r.m0), tw >= 150 ? tm(r.m0) + " to " + tm(r.m1) : tm(r.m0), 13, M.weight(1), 2));
-      if (r.k === "day") return Row(open, at, bar(K.track), pair(K, r.label + " · " + r.n + (r.n === 1 ? " class" : " classes"), tm(r.first.m0) + " · " + r.first.title, 13, M.weight(1), 2));
-      const tail = r.clash ? "Clash" : r.kind, meta = tw >= 270 && !r.clash && r.room ? tm(r.m0) + " · " + tail + " · " + r.room + " · " + r.fac : tw >= 130 ? tm(r.m0) + " · " + tail : tm(r.m0) + (r.clash ? " · Clash" : "");
-      const two = r.clash && tw < 130;
-      return Row(r.url ? open.clickable(openUrl(r.url)) : open, at, bar(r.col), pair(K, tw < 110 && r.st ? r.st : r.title, meta, 13, M.weight(1), two ? 1 : 2, two ? 2 : 1)); };
-    if (small) {   // small: pages in a lazy list, the next item first, then what follows
-      const pageH = H - 2 * E - 28 - 8, page = M.fillMaxWidth().fillParentMaxHeight(1), pages = [{ k: "hero", id: "hero" }, ...rows];
-      return root(Column(M.fillMaxSize().padding(E), { verticalArrangement: Arrangement.spacedBy(8) }, lane(lw, false),
-        LazyColumn(M.fillMaxWidth().weight(1), itemsIndexed(pages, { key: (i, r) => r.id }, (i, r) => r.k === "hero" ? hero(page, 20, pageH >= 115 ? 1 : 0) : row(r, page)))));
+    const row = (r, m, w0) => { const tw = w0 - (bars ? 16 : 0), bar = c => (bars ? Box(M.size(4, 28).background(c, CircleShape)) : null), at = { horizontalArrangement: Arrangement.spacedBy(12), verticalAlignment: middle };
+      if (r.k === "gap") return Row(m, at, bar(K.track), pair(K, "Free · " + dur(r.m1 - r.m0), tw >= 150 ? tm(r.m0) + " to " + tm(r.m1) : tm(r.m0), 13, M.weight(1), 2));
+      if (r.k === "day") return Row(m, at, bar(K.track), pair(K, r.label + " · " + r.n + (r.n === 1 ? " class" : " classes"), tm(r.first.m0) + " · " + r.first.title, 13, M.weight(1), 2));
+      const tail = r.clash ? "Clash" : r.kind, meta = tw >= 270 && !r.clash && r.room ? tm(r.m0) + " · " + tail + " · " + r.room + " · " + r.fac : tw >= 130 ? tm(r.m0) + " · " + tail : tm(r.m0) + (r.clash ? " · Clash" : ""), two = r.clash && tw < 130;
+      return Row(r.url ? m.clickable(openUrl(r.url)) : m, at, bar(r.col), pair(K, tw < 110 && r.st ? r.st : r.title, meta, 13, M.weight(1), two ? 1 : 2, two ? 2 : 1)); };
+    const listOf = (rows, m, k, w0) => rows.length ? LazyColumn(m, itemsIndexed(rows, { key: (i, r) => r.id }, (i, r) => row(r, M.fillMaxWidth().fillParentMaxHeight(1 / k), w0)))
+      : well(K, m, { verticalArrangement: Arrangement.spacedBy(4, middle), horizontalAlignment: Alignment.CenterHorizontally }, say("Last one today", 15, SemiBold, K.ink, M, { maxLines: 2 }));
+    if (small) {   // pages: the plate first, then what follows
+      const aw = W - 20 - 28, pg = M.fillMaxWidth().fillParentMaxHeight(1), pages = [{ k: "hero", id: "hero" }, ...P.rows];
+      return root(Box(M.fillMaxSize().padding(10), LazyColumn(M.fillMaxSize(), itemsIndexed(pages, { key: (i, r) => r.id },
+        (i, r) => r.k === "hero" ? plate(pg, aw, { tl: 2, dl: 1, pv: 10, details: H >= 200 && n.clash ? "Clash" : null, fill: true }) : row(r, pg.padding({ horizontal: 10 }), W - 40)))));
     }
-    const list = room >= ROW ? (rows.length ? LazyColumn(side ? M.weight(1).fillMaxHeight() : M.fillMaxWidth().weight(1), itemsIndexed(rows, { key: (i, r) => r.id }, (i, r) => row(r)))
-      : well(K, side ? M.weight(1).fillMaxHeight() : M.fillMaxWidth().weight(1), { verticalArrangement: Arrangement.spacedBy(4, middle), horizontalAlignment: Alignment.CenterHorizontally }, say("Last one today", 15, SemiBold, K.ink, M, { maxLines: 2 }))) : null;
-    if (flat) return root(Row(M.fillMaxSize().padding({ horizontal: E, vertical: 12 }), { horizontalArrangement: Arrangement.spacedBy(16), verticalAlignment: middle }, hero(M.weight(1), 20, false),
-      Column(W >= 330 ? M.width(W * 0.38) : M, { verticalArrangement: Arrangement.spacedBy(8) }, W >= 330 ? lane(W * 0.38, false) : null, Row({ horizontalArrangement: Arrangement.spacedBy(8) }, W >= 330 ? refresh : null, adder(32)))));
-    if (side) return root(Column(M.fillMaxSize().padding(E), { verticalArrangement: Arrangement.spacedBy(12) }, Row(M.fillMaxWidth().weight(1), { horizontalArrangement: Arrangement.spacedBy(16) },
-      Column(M.width(W * 0.4).fillMaxHeight(), { verticalArrangement: Arrangement.spacedBy(8) }, hero(M, 20, true, true), Spacer(M.weight(1)), Row({ horizontalArrangement: Arrangement.spacedBy(8) }, refresh, adder(32))), list ?? Spacer(M.weight(1))), lane(lw, false)));
-    const top = rail ? Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.spacedBy(8), verticalAlignment: Alignment.Top }, hero(M.weight(1), rowTop ? 28 : 20, true), Column({ verticalArrangement: Arrangement.spacedBy(8) }, refresh, adder(32))) : hero(M.fillMaxWidth(), 20, true);
-    return root(Column(M.fillMaxSize().padding(E), { verticalArrangement: Arrangement.spacedBy(12) }, top, lane(lw, ends), rail ? null : Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.spacedBy(8) }, Spacer(M.weight(1)), refresh, adder(32)), list));
+    if (flat) {
+      const aw = W - 20 - 40 - 10 - 28, short = H < 130, lab = aw >= 140 ? label : label.split(" ")[0];
+      return root(Row(M.fillMaxSize().padding(10), { horizontalArrangement: Arrangement.spacedBy(10), verticalAlignment: middle },
+        Column(plateMod(M.weight(1).fillMaxHeight()).padding({ horizontal: 14, vertical: 8 }), { verticalArrangement: Arrangement.spacedBy(4, middle) },
+          short ? Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say(lab, 13, SemiBold, PL.sub, M.weight(1)), chrono(20)) : [say(label, 13, SemiBold, PL.sub), chrono(csOf(aw))],
+          say(n.title, 15, SemiBold, K.onAccent, M, { maxLines: 2, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }), H >= 150 ? [Spacer(M.weight(1)), lane(aw)] : null),
+        Column({ verticalArrangement: Arrangement.spacedBy(8), horizontalAlignment: Alignment.CenterHorizontally }, H >= 140 ? refresh(false) : null, adder(40, false))));
+    }
+    if (side) {
+      const pw = Math.round(W * 0.42), rw = W - 36 - pw, room = H - 24 - 8 - 32, k = Math.max(1, Math.floor(room / (ROW * Math.min(ctx.fontScale, 1.2))));
+      return root(Row(M.fillMaxSize().padding(12), { horizontalArrangement: Arrangement.spacedBy(12) },
+        plate(M.width(pw).fillMaxHeight(), pw - 28, { tl: 2, dl: 2, details: H >= 200 ? linesFor(pw - 28)[0] : null, fill: true }),
+        Column(M.weight(1).fillMaxHeight(), { verticalArrangement: Arrangement.spacedBy(8) },
+          Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say("Later", 15, SemiBold, K.ink, M.weight(1)), refresh(false), adder(32, false)),
+          room >= ROW || !P.rows.length ? listOf(P.rows, M.fillMaxWidth().weight(1), k, rw) : Spacer(M.weight(1)))));
+    }
+    const aw = W - 24 - 28, top = aw >= 110, cs = csOf(aw), plateH = 24 + (top ? 32 : 16) + 6 + cs * 1.2 + 6 + (aw >= 260 ? 18 : 36) + 6 + (aw >= 260 ? 17 : 34) + 6 + 20 + (top ? 0 : 38);
+    const rows = big && tomorrow() ? [...P.rows, tomorrow()] : P.rows, room = H - 24 - 12 - plateH, k = Math.max(1, Math.floor(room / (ROW * Math.min(ctx.fontScale, 1.2))));
+    const details = linesFor(aw).join(aw >= 260 ? " · " : "\n") + (failed && aw >= 140 ? "\nCalendar not loaded" : "");
+    return root(Column(M.fillMaxSize().padding(12), { verticalArrangement: Arrangement.spacedBy(12) },
+      plate(room >= ROW ? M.fillMaxWidth() : M.fillMaxWidth().weight(1), aw, { fill: room < ROW, tl: aw >= 260 ? 1 : 2, dl: aw < 100 ? 2 : 3, pv: aw < 100 ? 10 : 12, details, buttons: [aw >= 140 ? refresh(true) : null, adder(32, true)] }),
+      room >= ROW ? listOf(rows, M.fillMaxWidth().weight(1), k, W - 24) : null));
   },
 };
