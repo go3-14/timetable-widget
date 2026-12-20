@@ -1,17 +1,18 @@
 const M = Modifier, { Normal, SemiBold, Bold } = FontWeight, middle = Alignment.CenterVertically;
-const K = { ground: ColorProvider("#121214", "#121214"), ink: ColorProvider("#FFFFFF", "#FFFFFF"), soft: ColorProvider("#BDBDBE", "#BDBDBE"), muted: ColorProvider("#9C9C9D", "#9C9C9D"), box: ColorProvider("#232326", "#232326"), line: ColorProvider("#6C6C6D", "#6C6C6D"), accent: ColorProvider("#FEC394", "#FEC394"), onAccent: ColorProvider("#121214", "#121214"), track: ColorProvider("#464648", "#464648") };
-const PL = { sub: ColorProvider("#4B3524", "#4B3524"), free: ColorProvider("#E3A370", "#E3A370"), chip: ColorProvider("#EDAE7E", "#EDAE7E") };   // tones that sit on the peach plate
+const C = MaterialTheme.colorScheme;   // the phone's own colors
+const K = { ground: C.widgetBackground, ink: C.onSurface, soft: C.onSurfaceVariant, muted: C.onSurfaceVariant, box: C.surfaceContainerLow, line: C.outline, accent: C.primary, onAccent: C.onPrimary, track: C.outlineVariant };
+const PL = { bg: C.primaryContainer, ink: C.onPrimaryContainer, sub: C.onPrimaryContainer, cls: C.primary };   // what sits on the plate
 const EVERY = 30, LATE = (EVERY - 1) * 60000;
 
 // Timetable, Semester 6 Batch 1, elective IOE326. Periods P1..P8 start (minutes of day), each 55 min. Lunch is 13:25 to 14:30 every day.
 const PS = [510, 570, 630, 690, 750, 870, 930, 990], LUNCH = PS[4] + 55;
 const CO = {   // code: [name, faculty, bar color]
-  CBE321: ["ML & Cyber Security", "Manjith", "#8DB4FF"],
-  CBE322: ["Digital Forensics", "Abin", "#7FD9A8"],
-  CBE323: ["Cryptography", "Renu", "#FF9BBB"],
-  CBS321: ["Cloud Security", "Silambarasan", "#F2C45C"],
-  IOE326: ["Agentic AI Security", "Kanchan", "#7FDCEB"],
-  ISC322: ["Criminal Psychology", "Angel", "#FFA98A"],
+  CBE321: ["ML & Cyber Security", "Manjith", C.secondary],
+  CBE322: ["Digital Forensics", "Abin", C.tertiary],
+  CBE323: ["Cryptography", "Renu", C.onSurface],
+  CBS321: ["Cloud Security", "Silambarasan", C.onSurfaceVariant],
+  IOE326: ["Agentic AI Security", "Kanchan", C.outline],
+  ISC322: ["Criminal Psychology", "Angel", C.onTertiaryContainer],
 };
 const DAYS = {   // weekday: [first period, periods, code, kind]
   1: [[2, 1, "CBS321", "Lec"], [3, 1, "CBE323", "Lec"], [4, 2, "CBS321", "Lab"], [6, 1, "CBE323", "Lec"]],
@@ -52,8 +53,8 @@ const seen = r => { if (!r.text) return r.data; try { return JSON.parse(r.text) 
 // Today's classes, lunch and meetings, as minutes of the day in the phone's zone.
 const plan = ctx => {
   const zone = ctx.timeZone, today = dayOf(ctx.now, zone), nowM = clock(ctx.now, zone), cls = classes(partsOf(today).weekday);
-  const meets = ctx.state.events.filter(e => dayOf(e.s, zone) === today).map(e => ({ k: "meet", id: e.id, title: e.t, col: K.accent, m0: clock(e.s, zone), m1: dayOf(e.e, zone) > today ? 1440 : clock(e.e, zone), kind: "Meeting", url: e.u }));
-  const lunch = cls.length ? [{ k: "lunch", id: "lunch", title: "Lunch", st: "Lunch", col: "#EDE3C8", m0: LUNCH, m1: LUNCH + 65, kind: dur(65), url: null }] : [];
+  const meets = ctx.state.events.filter(e => dayOf(e.s, zone) === today).map(e => ({ k: "meet", id: e.id, title: e.t, col: C.primary, m0: clock(e.s, zone), m1: dayOf(e.e, zone) > today ? 1440 : clock(e.e, zone), kind: "Meeting", url: e.u }));
+  const lunch = cls.length ? [{ k: "lunch", id: "lunch", title: "Lunch", st: "Lunch", col: C.outline, m0: LUNCH, m1: LUNCH + 65, kind: dur(65), url: null }] : [];
   const items = [...cls, ...meets, ...lunch].sort((a, b) => a.m0 - b.m0);
   items.forEach(a => { a.clash = a.k !== "lunch" && items.some(b => b.k !== "lunch" && b.k !== a.k && a.m0 < b.m1 && b.m0 < a.m1); });
   const up = items.filter(i => i.m1 > nowM), nxt = up.find(i => i.m0 <= nowM) ?? up[0], lastEnd = cls.length ? Math.max(...cls.map(c => c.m1)) : 0;
@@ -94,8 +95,8 @@ widget = {
     const W = ctx.width, H = ctx.height, E = edge(ctx), s = ctx.state, P = plan(ctx), small = ctx.size === "small", lw = W - 2 * E, failed = !!ctx.loadError && ctx.now - s.at > LATE;
     const tm = m => formatOf(ctx.locale, { timeZone: "UTC", hour: "numeric", minute: "2-digit", hourCycle: ctx.units.hours === 24 ? "h23" : "h12" }).format(new Date(Math.floor(m) * 60000));
     const root = body => Surface({ color: K.ground, contentColor: K.ink }, body);
-    const refresh = on => disc("arrowClockwise", "Refresh", action("refresh"), on ? PL.chip : K.track, on ? K.onAccent : K.ink, M.requiredSize(32), 32);
-    const adder = (size, on) => disc("add", "Add task", action("add"), on ? K.onAccent : K.accent, on ? K.accent : K.onAccent, M.requiredSize(size), size);
+    const refresh = on => disc("arrowClockwise", "Refresh", action("refresh"), on ? C.surface : C.inversePrimary, on ? C.onSurface : C.onPrimaryContainer, M.requiredSize(32), 32);
+    const adder = (size, on) => disc("add", "Add task", action("add"), K.accent, K.onAccent, M.requiredSize(size), size);
     if (P.todo) {   // after the last class: today's to-do
       const mine = s.todo.filter(i => !i.done || i.day === P.today).sort((a, b) => a.done - b.done), left = mine.filter(i => !i.done).length, flat = ctx.size === "wide" && !(W >= 330 && H >= 160 && H < 280) && H < 230;
       const meet = P.up.find(i => i.k === "meet"), first = mine[0] && !mine[0].done ? mine[0].t : "Nothing planned";
@@ -116,15 +117,16 @@ widget = {
     const side = W >= 330 && H >= 190 && H < 280, flat = ctx.size === "wide" && !side && H < 230, big = W >= 250 && H >= 280, bars = W >= 150, ROW = 50;
     const pos = m => { for (let i = 0; i < 8; i++) { if (m < PS[i]) return i; if (m < PS[i] + 55) return i + (m - PS[i]) / 55; } return 8; };
     const csOf = aw => [34, 28, 20].find(x => 3.8 * x <= aw * 0.95) ?? 20;
+    const bub = st => (P.cls.some(x => x.m0 <= st && st < x.m1) ? (st + 55 <= P.nowM ? 0.5 : 1) : (st + 55 <= P.nowM ? 0.12 : 0.28));
     const lane = w => Box(M.width(w).height(20).semantics({ contentDescription: "Day lane, " + Math.round(pos(P.nowM) / 8 * 100) + " percent of periods passed" }), { contentAlignment: Alignment.CenterStart },
-      Row(M.fillMaxWidth().height(10), { horizontalArrangement: Arrangement.spacedBy(4) }, PS.map(st => Box(M.weight(1).height(10).alpha(st + 55 <= P.nowM ? 0.5 : 1).background(P.cls.some(x => x.m0 <= st && st < x.m1) ? K.onAccent : PL.free, CircleShape)))),
-      Box(M.absoluteOffset(Math.max(0, Math.min(w - 16, pos(P.nowM) / 8 * w - 8)), 0).size(16).background(K.ink, CircleShape).border(3, K.onAccent, CircleShape)));
-    const plateMod = m => { const b = m.clip(WidgetCornerShape).background(K.accent); return n.url ? b.clickable(openUrl(n.url)) : b; };
-    const chrono = cs => Chronometer(M, { base: target, countDown: true, color: K.onAccent, fontSize: cs, fontWeight: Bold });
+      Row(M.fillMaxWidth().height(10), { horizontalArrangement: Arrangement.spacedBy(4) }, PS.map(st => Box(M.weight(1).height(10).alpha(bub(st)).background(P.cls.some(x => x.m0 <= st && st < x.m1) ? PL.cls : PL.ink, CircleShape)))),
+      Box(M.absoluteOffset(Math.max(0, Math.min(w - 16, pos(P.nowM) / 8 * w - 8)), 0).size(16).background(C.surface, CircleShape).border(3, C.primary, CircleShape)));
+    const plateMod = m => { const b = m.clip(WidgetCornerShape).background(PL.bg); return n.url ? b.clickable(openUrl(n.url)) : b; };
+    const chrono = cs => Chronometer(M, { base: target, countDown: true, color: PL.ink, fontSize: cs, fontWeight: Bold });
     const plate = (m, aw, o) => { const btn = o.buttons ? Row({ horizontalArrangement: Arrangement.spacedBy(8) }, o.buttons) : null, top = aw >= 110;
       return Column(plateMod(m).padding({ horizontal: 14, vertical: o.pv ?? 12 }), { verticalArrangement: Arrangement.spacedBy(6) },
         Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say(top ? label : label.split(" ")[0], 13, SemiBold, PL.sub, M.weight(1)), top ? btn : null),
-        chrono(csOf(aw)), say(aw >= 100 ? n.title : n.st ?? n.title, 15, SemiBold, K.onAccent, M, { maxLines: o.tl, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }),
+        chrono(csOf(aw)), say(aw >= 100 ? n.title : n.st ?? n.title, 15, SemiBold, PL.ink, M, { maxLines: o.tl, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }),
         o.details ? say(o.details, 13, Normal, PL.sub, M, { maxLines: o.dl ?? 2 }) : null, o.fill ? Spacer(M.weight(1)) : null, lane(aw),
         !top && btn ? Row(M.fillMaxWidth(), { horizontalArrangement: Arrangement.End }, btn) : null); };
     const tomorrow = () => { for (let d = 1; d <= 3; d++) { const c = classes((partsOf(P.today).weekday + d) % 7); if (c.length) return { k: "day", id: "tmr", label: d === 1 ? "Tomorrow" : formatOf(ctx.locale, { weekday: "long", timeZone: "UTC" }).format(new Date((P.today + d) * DAY)), first: c[0], n: c.length }; } return null; };
@@ -145,7 +147,7 @@ widget = {
       return root(Row(M.fillMaxSize().padding(10), { horizontalArrangement: Arrangement.spacedBy(10), verticalAlignment: middle },
         Column(plateMod(M.weight(1).fillMaxHeight()).padding({ horizontal: 14, vertical: 8 }), { verticalArrangement: Arrangement.spacedBy(4, middle) },
           short ? Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, say(lab, 13, SemiBold, PL.sub, M.weight(1)), chrono(20)) : [say(label, 13, SemiBold, PL.sub), chrono(csOf(aw))],
-          say(n.title, 15, SemiBold, K.onAccent, M, { maxLines: 2, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }), H >= 150 ? [Spacer(M.weight(1)), lane(aw)] : null),
+          say(n.title, 15, SemiBold, PL.ink, M, { maxLines: 2, autoSize: TextAutoSize.StepBased({ minFontSize: 13, maxFontSize: 15 }) }), H >= 150 ? [Spacer(M.weight(1)), lane(aw)] : null),
         Column({ verticalArrangement: Arrangement.spacedBy(8), horizontalAlignment: Alignment.CenterHorizontally }, H >= 140 ? refresh(false) : null, adder(40, false))));
     }
     if (side) {
